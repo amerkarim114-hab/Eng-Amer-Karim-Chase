@@ -74,7 +74,7 @@ function reset(){
   py=0; pvy=0; onGround=true; sliding=false; slideT=0;
   obstacles=[]; gaps=[]; dust=[]; pops=[]; t=0; worldX=0;
   pursuer={gap:300, bounce:0}; G.spawnIn=460;
-  spawnAhead(0); updHUD();
+  updHUD();
 }
 function updHUD(){
   document.getElementById('dist').textContent=Math.floor(G.dist)+' م';
