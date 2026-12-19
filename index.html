@@ -89,7 +89,7 @@ function spawnOne(){
   const x=W+120+Math.random()*140;
   if(k==='crate') obstacles.push({x,type:'crate',w:38,h:52,hit:false});
   else if(k==='bar') obstacles.push({x,type:'bar',w:64,h:26,hit:false});
-  else gaps.push({x,w:70+Math.random()*55});
+  else gaps.push({x,w:58+Math.random()*30});
 }
 
 const keys={jump:false,slide:false};
@@ -133,7 +133,7 @@ function update(){
   pursuer.bounce+=0.25;
 
   // jump / slide
-  if(keys.jump && onGround){ pvy=-13.2; onGround=false; SFX.jump(); puff(W*0.3,groundY,'#ffe0b2'); }
+  if(keys.jump && onGround){ pvy=-14.2; onGround=false; SFX.jump(); puff(W*0.3,groundY,'#ffe0b2'); }
   if(keys.slide && onGround){ if(!sliding){ SFX.slide(); puff(W*0.3,groundY,'#d9c3ff'); } sliding=true; slideT=34; }
   keys.jump=false; keys.slide=false;
   if(sliding){ slideT--; if(slideT<=0) sliding=false; }
@@ -162,7 +162,7 @@ function update(){
     }
   }
   for(const g of gaps){
-    if(px+10>g.x && px-10<g.x+g.w && onGround && py>-1){ hurt(); }
+    if(px+8>g.x && px-8<g.x+g.w && onGround && py>-1){ hurt(); }
   }
 
   // pursuer catches you
