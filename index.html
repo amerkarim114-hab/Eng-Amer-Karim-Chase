@@ -145,7 +145,7 @@ function update(){
   obstacles=obstacles.filter(o=>o.x>-140);
   gaps=gaps.filter(g=>g.x+g.w>-140);
   G.spawnIn -= G.speed;
-  if(G.spawnIn<=0){ spawnOne(); G.spawnIn = 260 + Math.random()*200; }
+  if(G.spawnIn<=0){ spawnOne(); G.spawnIn = 420 + Math.random()*240; }
 
   // collisions (player at fixed screen x)
   const px=W*0.30, pTop=groundY-58+py, pBot=groundY+py;
@@ -279,7 +279,7 @@ function loop(){ if(G.state==='play') update(); draw(); requestAnimationFrame(lo
 resize(); reset(); G.state='menu'; requestAnimationFrame(loop);
 
 window.GAME={ get state(){return G.state;}, get dist(){return Math.floor(G.dist);}, get hp(){return G.hp;},
-  get caught(){return pursuer.gap;}, start:start, jump:()=>{keys.jump=true;}, slide:()=>{keys.slide=true;} };
+  get caught(){return pursuer.gap;}, obstacles:()=>obstacles.map(o=>({x:o.x,type:o.type})), gaps:()=>gaps.map(g=>({x:g.x,w:g.w})), get px(){return W*0.30;}, start:start, jump:()=>{keys.jump=true;}, slide:()=>{keys.slide=true;} };
 })();
 </script>
 </body>
