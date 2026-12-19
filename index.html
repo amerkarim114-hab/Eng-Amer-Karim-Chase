@@ -113,8 +113,10 @@ document.getElementById('ovBtn').onclick=()=>{ ac(); start(); };
 function puff(x,y,c){ for(let i=0;i<10;i++) dust.push({x,y,vx:(Math.random()-.5)*5,vy:(Math.random()-.7)*5,life:24,c:c||'#ffe0b2'}); }
 function pop(x,y,txt,c){ pops.push({x,y,txt,c:c||'#ffd166',life:40}); }
 
+let hits=0;
 function hurt(reason){
   if(G.shake>0) return;
+  hits++; G.lastHit=(reason||'?')+' py='+Math.round(py)+' obs='+JSON.stringify(obstacles.filter(o=>Math.abs(o.x-W*0.30)<80).map(o=>o.type));
   G.hp--; G.shake=18; pursuer.gap=Math.max(40,pursuer.gap-80); SFX.crash();
   pop(W*0.34,H*0.42,'خبط!','#ff6b8a'); puff(W*0.34,H*GROUND,'#ffb3c1');
   if(G.hp<=0){ G.state='lose'; SFX.lose(); showOverlay('اتمسك! 👨‍🍳','الطباخ لحقك بعد '+Math.floor(G.dist)+' متر. جرّب تاني.','حاول تاني'); }
@@ -279,7 +281,7 @@ function loop(){ if(G.state==='play') update(); draw(); requestAnimationFrame(lo
 resize(); reset(); G.state='menu'; requestAnimationFrame(loop);
 
 window.GAME={ get state(){return G.state;}, get dist(){return Math.floor(G.dist);}, get hp(){return G.hp;},
-  get caught(){return pursuer.gap;}, obstacles:()=>obstacles.map(o=>({x:o.x,type:o.type})), gaps:()=>gaps.map(g=>({x:g.x,w:g.w})), get px(){return W*0.30;}, start:start, jump:()=>{keys.jump=true;}, slide:()=>{keys.slide=true;} };
+  get caught(){return pursuer.gap;}, obstacles:()=>obstacles.map(o=>({x:o.x,type:o.type})), gaps:()=>gaps.map(g=>({x:g.x,w:g.w})), get px(){return W*0.30;}, get py(){return Math.round(py);}, get onGround(){return onGround;}, get hits(){return hits;}, get lastHit(){return G.lastHit||'';}, start:start, jump:()=>{keys.jump=true;}, slide:()=>{keys.slide=true;} };
 })();
 </script>
 </body>
