@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#1b1030">
+<title>مطاردة كرتونية — Eng Amer Karim</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#0f0a1c;color:#fff6e8;font-family:"Segoe UI",Tahoma,system-ui,sans-serif;overflow:hidden}
+#app{height:100%;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;padding:6px 12px;background:linear-gradient(180deg,#2a1747,#1a0f2e);border-bottom:2px solid #43256b;flex:0 0 auto}
+header .name{font-weight:800;color:#ffd166;font-size:15px}
+header .title{font-size:13px;color:#c9b6ee}
+#stage{position:relative;flex:1 1 auto;min-height:0;background:#2a1a4a}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;inset:0;pointer-events:none;padding:8px 12px;display:flex;justify-content:space-between;align-items:flex-start;font-size:13px;font-weight:800;text-shadow:0 2px 6px #000}
+#hearts{letter-spacing:2px;color:#ff6b8a;font-size:16px}
+#overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(12,6,26,.88);text-align:center;padding:18px}
+#overlay.hide{display:none}
+#overlay h1{font-size:23px;color:#ffd166}
+#overlay p{font-size:14px;color:#d8c8f2;line-height:1.7;max-width:520px}
+.btn{cursor:pointer;border:0;border-radius:14px;padding:12px 28px;font-size:16px;font-weight:800;font-family:inherit;color:#2a1200;background:linear-gradient(180deg,#ffd166,#f59f00);box-shadow:0 8px 20px rgba(245,159,0,.4)}
+#pad{position:absolute;inset:auto 0 0 0;display:flex;justify-content:space-between;padding:10px 12px 14px;pointer-events:none}
+#pad .side{display:flex;gap:10px;pointer-events:auto}
+.key{min-width:96px;height:62px;border-radius:16px;background:rgba(60,36,96,.85);border:2px solid #7a51b5;color:#fff0d0;font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:center;user-select:none;font-family:inherit;padding:0 12px}
+.key:active{background:#7a51b5;transform:scale(.97)}
+footer{flex:0 0 auto;padding:5px 12px;font-size:11px;color:#9b86c4;text-align:center;background:#120b22;border-top:1px solid #2b1a45}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><span class="name">Eng Amer Karim</span><span class="title">مطاردة كرتونية</span></header>
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <div id="hud">
+      <div><span id="dist">0 م</span></div>
+      <div><span id="hearts">♥♥♥</span></div>
+    </div>
+    <div id="pad">
+      <div class="side"><div class="key" data-k="slide">اتزحلق</div></div>
+      <div class="side"><div class="key" data-k="jump">اقفز</div></div>
+    </div>
+    <div id="overlay">
+      <h1 id="ovTitle">مطاردة كرتونية</h1>
+      <p id="ovText">بندق شغّال دليفري، والطباخ الغضبان بيجري وراه! اقفز فوق الصناديق واتزحلق تحت العوائق. لو خبطت، الطباخ بيقرّب. اوصل ١٢٠٠ متر واهرب.</p>
+      <button class="btn" id="ovBtn">يلا نجري</button>
+      <p style="font-size:12px;color:#a08cc8">كيبورد: مسافة/↑ قفز · ↓ تزحلق · R إعادة</p>
+    </div>
+  </div>
+  <footer>تصميم وتطوير: Eng Amer Karim · لعبة أصلية</footer>
+</div>
+<script>
+(function(){
+"use strict";
+const cvs=document.getElementById('c'), ctx=cvs.getContext('2d');
+let W=960,H=540,DPR=Math.min(2,window.devicePixelRatio||1);
+function resize(){ const r=cvs.parentElement.getBoundingClientRect(); W=Math.max(320,r.width); H=Math.max(220,r.height); cvs.width=W*DPR; cvs.height=H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0); }
+addEventListener('resize',resize);
+
+let AC=null; function ac(){ if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}} return AC; }
+function beep(f,d,ty,v){ const a=ac(); if(!a)return; const o=a.createOscillator(),g=a.createGain(); o.type=ty||'square'; o.frequency.value=f; g.gain.value=v||0.06; o.connect(g); g.connect(a.destination); const t=a.currentTime; o.start(t); g.gain.exponentialRampToValueAtTime(0.0001,t+d); o.stop(t+d+.02); }
+const SFX={jump:()=>beep(620,.13,'square',.05),slide:()=>beep(220,.16,'sawtooth',.04),
+  crash:()=>{beep(120,.2,'square',.09);setTimeout(()=>beep(90,.2,'sawtooth',.07),90);},
+  win:()=>{[523,659,784,1046,1318].forEach((f,i)=>setTimeout(()=>beep(f,.16,'triangle',.07),i*100));},
+  lose:()=>{[400,320,240,160].forEach((f,i)=>setTimeout(()=>beep(f,.22,'sawtooth',.07),i*130));}};
+
+const GOAL=1200, GROUND=0.78;
+const G={state:'menu',dist:0,hp:3,best:0,speed:5.2,shake:0};
+let py, pvy, onGround, sliding, slideT, obstacles, gaps, dust, pops, pursuer, t=0, worldX=0;
+
+function reset(){
+  G.dist=0; G.hp=3; G.speed=5.4; G.shake=0;
+  py=0; pvy=0; onGround=true; sliding=false; slideT=0;
+  obstacles=[]; gaps=[]; dust=[]; pops=[]; t=0; worldX=0;
+  pursuer={gap:300, bounce:0};
+  spawnAhead(0); updHUD();
+}
+function updHUD(){
+  document.getElementById('dist').textContent=Math.floor(G.dist)+' م';
+  document.getElementById('hearts').textContent='♥'.repeat(Math.max(0,G.hp))+'♡'.repeat(Math.max(0,3-G.hp));
+}
+function showOverlay(a,b,c){ document.getElementById('ovTitle').textContent=a; document.getElementById('ovText').textContent=b; document.getElementById('ovBtn').textContent=c; document.getElementById('overlay').classList.remove('hide'); }
+function hideOverlay(){ document.getElementById('overlay').classList.add('hide'); }
+function start(){ reset(); G.state='play'; hideOverlay(); }
+
+function spawnAhead(fromX){
+  const kinds=['crate','bar','bar','crate','gap'];
+  let x=fromX+520;
+  while(x < fromX+2200){
+    const k=kinds[(Math.random()*kinds.length)|0];
+    if(k==='crate') obstacles.push({x,type:'crate',w:38,h:52,hit:false});
+    else if(k==='bar') obstacles.push({x,type:'bar',w:64,h:26,y:GROUND-1,hit:false});
+    else gaps.push({x,w:70+Math.random()*50});
+    x+= 300+Math.random()*260;
+  }
+}
+
+const keys={jump:false,slide:false};
+addEventListener('keydown',e=>{
+  if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){ keys.jump=true; e.preventDefault(); }
+  if(e.code==='ArrowDown'||e.code==='KeyS'){ keys.slide=true; e.preventDefault(); }
+  if(e.code==='KeyR'){ if(G.state==='play'){ start(); } }
+});
+addEventListener('keyup',e=>{
+  if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW') keys.jump=false;
+  if(e.code==='ArrowDown'||e.code==='KeyS') keys.slide=false;
+});
+document.querySelectorAll('#pad .key').forEach(el=>{
+  const k=el.dataset.k;
+  const on=ev=>{ ev.preventDefault(); keys[k]=true; if(k==='jump') keys.jump=true; };
+  const off=ev=>{ ev.preventDefault(); keys[k]=false; };
+  el.addEventListener('pointerdown',on); el.addEventListener('pointerup',off); el.addEventListener('pointerleave',off); el.addEventListener('pointercancel',off);
+});
+document.getElementById('ovBtn').onclick=()=>{ ac(); start(); };
+
+function puff(x,y,c){ for(let i=0;i<10;i++) dust.push({x,y,vx:(Math.random()-.5)*5,vy:(Math.random()-.7)*5,life:24,c:c||'#ffe0b2'}); }
+function pop(x,y,txt,c){ pops.push({x,y,txt,c:c||'#ffd166',life:40}); }
+
+function hurt(reason){
+  if(G.shake>0) return;
+  G.hp--; G.shake=18; pursuer.gap=Math.max(40,pursuer.gap-80); SFX.crash();
+  pop(W*0.34,H*0.42,'خبط!','#ff6b8a'); puff(W*0.34,H*GROUND,'#ffb3c1');
+  if(G.hp<=0){ G.state='lose'; SFX.lose(); showOverlay('اتمسك! 👨‍🍳','الطباخ لحقك بعد '+Math.floor(G.dist)+' متر. جرّب تاني.','حاول تاني'); }
+  updHUD();
+}
+
+function update(){
+  t++;
+  const groundY=H*GROUND;
+  G.speed=Math.min(11,5.4+G.dist/240);
+  worldX+=G.speed; G.dist=worldX/22;
+  if(G.shake>0) G.shake--;
+  pursuer.gap=Math.min(320,pursuer.gap+0.12);
+  pursuer.bounce+=0.25;
+
+  // jump / slide
+  if(keys.jump && onGround){ pvy=-13.2; onGround=false; SFX.jump(); puff(W*0.3,groundY,'#ffe0b2'); }
+  if(keys.slide && onGround){ if(!sliding){ SFX.slide(); puff(W*0.3,groundY,'#d9c3ff'); } sliding=true; slideT=34; }
+  keys.jump=false; keys.slide=false;
+  if(sliding){ slideT--; if(slideT<=0) sliding=false; }
+
+  pvy+=0.85; py+=pvy;
+  if(py>0){ py=0; pvy=0; onGround=true; }
+
+  // obstacles move toward player
+  for(const o of obstacles){ o.x-=G.speed; }
+  for(const g of gaps){ g.x-=G.speed; }
+  obstacles=obstacles.filter(o=>o.x>-140);
+  gaps=gaps.filter(g=>g.x+g.w>-140);
+  spawnAhead(worldX+ (W*0.3) + 900 - 900); // keep spawning ahead
+  if(obstacles.length<3 && gaps.length<2) spawnAhead(worldX+W);
+
+  // collisions (player at fixed screen x)
+  const px=W*0.30, pTop=groundY-58+py, pBot=groundY+py;
+  for(const o of obstacles){
+    if(o.hit) continue;
+    const ox=o.x, oy = o.type==='crate' ? groundY-o.h : groundY-78;
+    if(o.type==='crate'){
+      if(px+16>ox && px-16<ox+o.w && pBot>oy+6){ o.hit=true; hurt(); }
+    } else {
+      // low bar: must slide
+      if(px+16>ox && px-16<ox+o.w && pTop<oy+o.h && !sliding){ o.hit=true; hurt(); }
+    }
+  }
+  for(const g of gaps){
+    if(px+10>g.x && px-10<g.x+g.w && onGround && py>-1){ hurt(); }
+  }
+
+  // pursuer catches you
+  if(pursuer.gap<=40){ G.state='lose'; SFX.lose(); showOverlay('اتمسك! 👨‍🍳','الطباخ لحقك بعد '+Math.floor(G.dist)+' متر. جرّب تاني.','حاول تاني'); }
+
+  if(G.dist>=GOAL){ G.state='win'; SFX.win(); showOverlay('هربت! 🏃','وصلت '+Math.floor(G.dist)+' متر وسبت الطباخ وراك.','العب تاني'); }
+
+  for(const d of dust){ d.x+=d.vx; d.y+=d.vy; d.vy+=0.3; d.life--; }
+  dust=dust.filter(d=>d.life>0);
+  for(const p of pops){ p.y-=0.8; p.life--; }
+  pops=pops.filter(p=>p.life>0);
+  updHUD();
+}
+
+/* ---------- drawing ---------- */
+function draw(){
+  const groundY=H*GROUND;
+  const sh=G.shake>0 ? (Math.random()-.5)*G.shake*0.6 : 0;
+  ctx.save(); ctx.translate(sh,sh*0.5);
+  // sky
+  const sky=ctx.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,'#2b1a52'); sky.addColorStop(.5,'#5b2f7a'); sky.addColorStop(1,'#c96a8a');
+  ctx.fillStyle=sky; ctx.fillRect(-20,-20,W+40,H+40);
+  // sun
+  ctx.fillStyle='rgba(255,214,120,.95)'; ctx.beginPath(); ctx.arc(W*0.8,H*0.2,44,0,7); ctx.fill();
+  ctx.fillStyle='rgba(255,214,120,.15)'; ctx.beginPath(); ctx.arc(W*0.8,H*0.2,78,0,7); ctx.fill();
+  // far buildings
+  const off=(worldX*0.35)%180;
+  ctx.fillStyle='#3a2560';
+  for(let i=-1;i<W/90+2;i++){
+    const bx=i*90-off, bh=90+((i*37)%5)*26;
+    ctx.fillRect(bx,groundY-bh-40,64,bh+40);
+    ctx.fillStyle='rgba(255,220,150,.18)';
+    for(let wy=groundY-bh-24;wy<groundY-50;wy+=24) for(let wx=bx+8;wx<bx+56;wx+=18) ctx.fillRect(wx,wy,8,10);
+    ctx.fillStyle='#3a2560';
+  }
+  // road
+  ctx.fillStyle='#241539'; ctx.fillRect(-20,groundY,W+40,H-groundY+20);
+  ctx.fillStyle='#39205c'; ctx.fillRect(-20,groundY,W+40,6);
+  // road dashes
+  ctx.fillStyle='rgba(255,255,255,.25)';
+  const dOff=worldX%80;
+  for(let x=-dOff;x<W+40;x+=80) ctx.fillRect(x,groundY+38,42,5);
+
+  // gaps (holes)
+  for(const g of gaps){
+    ctx.fillStyle='#120a20'; ctx.fillRect(g.x,groundY-2,g.w,H-groundY+20);
+    ctx.strokeStyle='rgba(255,107,138,.5)'; ctx.lineWidth=2; ctx.strokeRect(g.x,groundY-2,g.w,10);
+  }
+  // obstacles
+  for(const o of obstacles){
+    if(o.type==='crate'){
+      const oy=groundY-o.h;
+      ctx.fillStyle='#b8763a'; ctx.fillRect(o.x,oy,o.w,o.h);
+      ctx.strokeStyle='#7a4a1f'; ctx.lineWidth=3; ctx.strokeRect(o.x,oy,o.w,o.h);
+      ctx.beginPath(); ctx.moveTo(o.x,oy); ctx.lineTo(o.x+o.w,oy+o.h); ctx.moveTo(o.x+o.w,oy); ctx.lineTo(o.x,oy+o.h); ctx.stroke();
+    } else {
+      const oy=groundY-78;
+      ctx.fillStyle='#8d5ac4'; ctx.fillRect(o.x,oy,o.w,o.h);
+      ctx.fillStyle='#c79cf0'; ctx.fillRect(o.x,oy,o.w,6);
+      ctx.fillStyle='#ffd166'; ctx.font='bold 13px Tahoma'; ctx.textAlign='center'; ctx.fillText('اتزحلق',o.x+o.w/2,oy+19); ctx.textAlign='start';
+    }
+  }
+  // pursuer (cartoon chef)
+  const pg=pursuer.gap, chX=W*0.30-pg, bob=Math.sin(pursuer.bounce)*4;
+  ctx.save(); ctx.translate(chX,groundY+bob);
+  ctx.fillStyle='#f2f2f2'; ctx.beginPath(); ctx.ellipse(0,-46,26,34,0,0,7); ctx.fill();  // body
+  ctx.fillStyle='#e74c3c'; ctx.fillRect(-14,-30,28,10); // apron band
+  ctx.fillStyle='#ffe0c2'; ctx.beginPath(); ctx.arc(0,-78,18,0,7); ctx.fill(); // head
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.ellipse(0,-94,20,12,0,0,7); ctx.fill(); // hat
+  ctx.fillStyle='#333'; ctx.beginPath(); ctx.arc(-6,-80,2.5,0,7); ctx.arc(6,-80,2.5,0,7); ctx.fill();
+  ctx.strokeStyle='#b3392b'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(0,-72,7,0.2,2.9); ctx.stroke(); // frown
+  // rolling pin
+  ctx.save(); ctx.rotate(Math.sin(t*0.3)*0.5); ctx.fillStyle='#c98b4b'; ctx.fillRect(16,-70,34,9); ctx.fillStyle='#8a5a2b'; ctx.fillRect(14,-72,7,13); ctx.fillRect(48,-72,7,13); ctx.restore();
+  ctx.restore();
+
+  // player (cartoon courier)
+  const px=W*0.30, pY=groundY+py;
+  ctx.save(); ctx.translate(px,pY);
+  const bounce=onGround? Math.sin(t*0.35)*2 : 0;
+  if(sliding){
+    ctx.fillStyle='#4ecdc4'; ctx.beginPath(); ctx.ellipse(0,-16,30,15,0,0,7); ctx.fill();
+    ctx.fillStyle='#ffe0c2'; ctx.beginPath(); ctx.arc(26,-18,11,0,7); ctx.fill();
+    ctx.fillStyle='#1b2a4a'; ctx.beginPath(); ctx.arc(30,-20,2.2,0,7); ctx.fill();
+  } else {
+    ctx.fillStyle='#4ecdc4'; ctx.beginPath(); ctx.ellipse(0,-30+bounce,16,20,0,0,7); ctx.fill();
+    ctx.fillStyle='#ffe0c2'; ctx.beginPath(); ctx.arc(0,-56+bounce,14,0,7); ctx.fill();
+    ctx.fillStyle='#1b2a4a'; ctx.beginPath(); ctx.arc(-5,-58+bounce,2.4,0,7); ctx.arc(5,-58+bounce,2.4,0,7); ctx.fill();
+    // cap
+    ctx.fillStyle='#ff9f1c'; ctx.beginPath(); ctx.ellipse(0,-66+bounce,15,7,0,0,7); ctx.fill();
+    ctx.fillRect(-15,-68+bounce,16,5);
+    // legs
+    ctx.strokeStyle='#2b3a58'; ctx.lineWidth=5; ctx.lineCap='round';
+    const ph=Math.sin(t*0.6)*8;
+    ctx.beginPath(); ctx.moveTo(-6,-14+bounce); ctx.lineTo(-6+ph,-2); ctx.moveTo(6,-14+bounce); ctx.lineTo(6-ph,-2); ctx.stroke();
+    // delivery bag
+    ctx.fillStyle='#c0392b'; ctx.fillRect(-20,-40+bounce,12,14);
+  }
+  ctx.restore();
+  // dust
+  for(const d of dust){ ctx.globalAlpha=Math.max(0,d.life/24); ctx.fillStyle=d.c; ctx.beginPath(); ctx.arc(d.x,d.y,3.5,0,7); ctx.fill(); }
+  ctx.globalAlpha=1;
+  // pops
+  for(const p of pops){ ctx.globalAlpha=Math.min(1,p.life/20); ctx.fillStyle=p.c; ctx.font='bold 26px Tahoma'; ctx.textAlign='center'; ctx.fillText(p.txt,p.x,p.y); ctx.textAlign='start'; }
+  ctx.globalAlpha=1;
+  // progress bar
+  const pw=W*0.44, pxs=(W-pw)/2;
+  ctx.fillStyle='rgba(0,0,0,.35)'; ctx.fillRect(pxs,16,pw,9);
+  ctx.fillStyle='#ffd166'; ctx.fillRect(pxs,16,pw*Math.min(1,G.dist/GOAL),9);
+  ctx.strokeStyle='rgba(255,255,255,.25)'; ctx.lineWidth=1; ctx.strokeRect(pxs,16,pw,9);
+  ctx.fillStyle='#ffe9b8'; ctx.font='bold 11px Tahoma'; ctx.textAlign='center'; ctx.fillText('الهروب',pxs+pw/2,40); ctx.textAlign='start';
+  ctx.restore();
+}
+
+function loop(){ if(G.state==='play') update(); draw(); requestAnimationFrame(loop); }
+resize(); reset(); G.state='menu'; requestAnimationFrame(loop);
+
+window.GAME={ get state(){return G.state;}, get dist(){return Math.floor(G.dist);}, get hp(){return G.hp;},
+  get caught(){return pursuer.gap;}, start:start, jump:()=>{keys.jump=true;}, slide:()=>{keys.slide=true;} };
+})();
+</script>
+</body>
+</html>
