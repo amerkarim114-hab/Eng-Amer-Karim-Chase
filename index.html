@@ -66,14 +66,14 @@ const SFX={jump:()=>beep(620,.13,'square',.05),slide:()=>beep(220,.16,'sawtooth'
   lose:()=>{[400,320,240,160].forEach((f,i)=>setTimeout(()=>beep(f,.22,'sawtooth',.07),i*130));}};
 
 const GOAL=1200, GROUND=0.78;
-const G={state:'menu',dist:0,hp:3,best:0,speed:5.2,shake:0};
+const G={state:'menu',dist:0,hp:3,best:0,speed:5.2,shake:0,spawnIn:460};
 let py, pvy, onGround, sliding, slideT, obstacles, gaps, dust, pops, pursuer, t=0, worldX=0;
 
 function reset(){
   G.dist=0; G.hp=3; G.speed=5.4; G.shake=0;
   py=0; pvy=0; onGround=true; sliding=false; slideT=0;
   obstacles=[]; gaps=[]; dust=[]; pops=[]; t=0; worldX=0;
-  pursuer={gap:300, bounce:0};
+  pursuer={gap:300, bounce:0}; G.spawnIn=460;
   spawnAhead(0); updHUD();
 }
 function updHUD(){
@@ -84,16 +84,12 @@ function showOverlay(a,b,c){ document.getElementById('ovTitle').textContent=a; d
 function hideOverlay(){ document.getElementById('overlay').classList.add('hide'); }
 function start(){ reset(); G.state='play'; hideOverlay(); }
 
-function spawnAhead(fromX){
-  const kinds=['crate','bar','bar','crate','gap'];
-  let x=fromX+520;
-  while(x < fromX+2200){
-    const k=kinds[(Math.random()*kinds.length)|0];
-    if(k==='crate') obstacles.push({x,type:'crate',w:38,h:52,hit:false});
-    else if(k==='bar') obstacles.push({x,type:'bar',w:64,h:26,y:GROUND-1,hit:false});
-    else gaps.push({x,w:70+Math.random()*50});
-    x+= 300+Math.random()*260;
-  }
+function spawnOne(){
+  const k=['crate','bar','crate','bar','gap'][(Math.random()*5)|0];
+  const x=W+120+Math.random()*140;
+  if(k==='crate') obstacles.push({x,type:'crate',w:38,h:52,hit:false});
+  else if(k==='bar') obstacles.push({x,type:'bar',w:64,h:26,hit:false});
+  else gaps.push({x,w:70+Math.random()*55});
 }
 
 const keys={jump:false,slide:false};
@@ -148,8 +144,8 @@ function update(){
   for(const g of gaps){ g.x-=G.speed; }
   obstacles=obstacles.filter(o=>o.x>-140);
   gaps=gaps.filter(g=>g.x+g.w>-140);
-  spawnAhead(worldX+ (W*0.3) + 900 - 900); // keep spawning ahead
-  if(obstacles.length<3 && gaps.length<2) spawnAhead(worldX+W);
+  G.spawnIn -= G.speed;
+  if(G.spawnIn<=0){ spawnOne(); G.spawnIn = 260 + Math.random()*200; }
 
   // collisions (player at fixed screen x)
   const px=W*0.30, pTop=groundY-58+py, pBot=groundY+py;
